@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Vibetetris</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@700&display=swap');
+
+        /* Общая настройка для адаптивности */
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw; /* Ширина по всему вьюпорту */
+            height: 100vh; /* Высота по всему вьюпорту */
+            overflow: hidden; /* Избегаем прокрутки */
+            /* Базовый размер шрифта для масштабирования всего интерфейса.
+               Расчет: (желаемая_высота_контейнера_в_rem_или_px / исходная_высота_контейнера_в_px) * 100
+               Например, если gameContainer был 719px, и мы хотим его 719rem, то 1rem = 1px.
+               Но для адаптивности лучше: (100vmin / 719) -> 1rem = 1/7.19 vmin, т.е. 1/719 часть от 100vmin.
+               Это позволяет всему масштабироваться относительно наименьшей стороны экрана. */
+            font-size: calc(100vmin / 719); 
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #333;
+            color: #333;
+            font-family: 'Caveat', cursive;
+            transition: background-color 0.5s ease;
+        }
+
+        #gameContainer {
+            /* Фиксированные размеры в rem, которые масштабируются через font-size на html */
+            width: 500rem;
+            height: 719rem; 
+            padding: 20rem;
+            background-color: #fdfdfa;
+            border-radius: 15rem;
+            box-shadow: 0 10rem 20rem rgba(0,0,0,0.5);
+            border: 2rem solid #222;
+            position: relative;
+            box-sizing: border-box; /* Учитываем padding и border в общей ширине/высоте */
+            display: flex; /* Чтобы меню/экраны центрировались внутри */
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .screen {
+            width: 100%; /* Занимает всю доступную ширину gameContainer */
+            height: 100%; /* Занимает всю доступную высоту gameContainer */
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            box-sizing: border-box;
+            padding: 20rem; /* Отступы для контента внутри экранов */
+        }
+
+        #mainMenu.active, #scoreScreen.active, #gameScreen.active {
+            display: flex;
+        }
+
+        h1 {
+            font-size: 110rem;
+            margin: 0;
+            text-shadow: 3rem 3rem 0px #ccc;
+        }
+
+        .menu-button {
+            font-family: 'Caveat', cursive;
+            font-weight: 700;
+            font-size: 42rem;
+            padding: 10rem 30rem;
+            margin: 15rem;
+            border: 2rem solid #333;
+            border-radius: 10rem;
+            background-color: #fff;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            white-space: nowrap; /* Чтобы текст не переносился на маленьких экранах */
+        }
+
+        .menu-button:hover {
+            background-color: #ddd;
+            transform: translateY(-3rem);
+            box-shadow: 0 4rem 8rem rgba(0,0,0,0.2);
+        }
+
+        #gameScreen {
+            padding: 0; /* Убираем внутренний padding, так как gameArea уже имеет свои отступы */
+        }
+
+        #gameArea {
+            display: flex;
+            gap: 20rem; /* Отступ между двумя колонками */
+            align-items: flex-start;
+            width: 100%;
+            height: 100%;
+            box-sizing: border-box;
+        }
+        
+        #canvasContainer {
+            position: relative;
+            /* Определяем размеры canvasContainer, чтобы tetrisCanvas занимал 300x600rem */
+            width: 300rem;
+            height: 600rem;
+        }
+
+        canvas {
+            border: 2rem solid #555;
+            display: block;
+            /* CSS размеры canvas должны соответствовать атрибутам, но в rem */
+            width: 100%; /* 300rem */
+            height: 100%; /* 600rem */
+            box-sizing: border-box;
+        }
+        
+        #tetrisCanvas {
+            background-color: #fffaf0;
+            background-image: url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23d3d3d3' fill-opacity='0.4' fill-rule='evenodd'%3E%3Ccircle cx='3' cy='3' r='3'/%3E%3Ccircle cx='13' cy='13' r='3'/%3E%3C/g%3E%3C/svg%3E");
+        }
+        
+        #sidePanel {
+            width: 160rem; /* Ширина боковой панели */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100%; /* Занимает всю высоту gameArea */
+            justify-content: flex-start;
+            box-sizing: border-box;
+        }
+
+        .info-box {
+            width: 100%;
+            border: 2rem solid #555;
+            padding: 10rem;
+            text-align: center;
+            margin-bottom: 20rem;
+            background-color: #fffaf0;
+            box-sizing: border-box;
+        }
+
+        .info-box h2 {
+            margin: 0 0 10rem 0;
+            font-size: 32rem;
+        }
+
+        #score, #lines, #level {
+            font-size: 36rem;
+        }
+
+        #nextCanvas {
+             border: 2rem solid #555;
+             background-color: #fffaf0;
+             width: 120rem; /* Фиксированные размеры для канваса следующей фигуры */
+             height: 120rem;
+        }
+
+        #scoreScreen ol {
+            list-style-type: none;
+            padding: 0;
+            font-size: 32rem;
+            width: 80%;
+            text-align: center;
+        }
+        
+        #scoreScreen li {
+            padding: 5rem;
+            border-bottom: 2rem dashed #ccc;
+        }
+        
+        #scoreScreen li:last-child {
+            border-bottom: none;
+        }
+
+        /* Стиль для сообщения о разрешении */
+        #permissionMessage {
+            margin-top: 20rem;
+            font-size: 24rem;
+            color: #d00;
+            text-align: center;
+        }
+
+        #enableMobileControlsBtn {
+            font-family: 'Caveat', cursive;
+            font-weight: 700;
+            font-size: 32rem;
+            padding: 8rem 20rem;
+            margin-top: 20rem;
+            border: 2rem solid #333;
+            border-radius: 8rem;
+            background-color: #e0f0ff;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+        }
+
+        #enableMobileControlsBtn:hover {
+            background-color: #cce0f0;
+            transform: translateY(-2rem);
+            box-shadow: 0 3rem 6rem rgba(0,0,0,0.1);
+        }
+
+        /* Дополнительно для мобильного управления: скрываем кнопки управления в игре */
+        /* Эти элементы не были в оригинальной "стабильной" версии, но если они появятся,
+           они будут скрыты при активации мобильного управления. */
+        #gameControlsBox {
+            display: none; 
+            margin-top: 10rem; /* Отступ от холста Tetris */
+            background-color: #fffaf0; /* Тот же фон, что и у других info-box */
+            border: 2rem solid #555;
+            border-radius: 8rem;
+            padding: 10rem 0;
+            width: 300rem;
+            box-sizing: border-box;
+            justify-content: center;
+        }
+
+        .action-buttons {
+            display: flex;
+            justify-content: center; /* Центрируем кнопки */
+            gap: 20rem; /* Отступ между кнопками */
+        }
+        .action-button {
+            background-color: #fff;
+            border: 2rem solid #555;
+            border-radius: 8rem;
+            width: 45rem; /* Размер кнопки */
+            height: 45rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+            padding: 0;
+        }
+        .action-button svg {
+            width: 26rem; /* Размер иконки */
+            height: 26rem;
+            color: #333;
+        }
+
+
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <!-- Главное меню -->
+    <div id="mainMenu" class="screen active">
+        <h1>Vibetetris</h1>
+        <button id="playBtn" class="menu-button">Играть</button>
+        <button id="scoresBtn" class="menu-button">Очки</button>
+        <!-- Кнопка для разрешения мобильного управления (только на iOS) -->
+        <button id="enableMobileControlsBtn" class="menu-button" style="display:none;">Включить мобильные элементы управления</button>
+        <div id="permissionMessage" style="display:none;"></div>
+    </div>
+
+    <!-- Экран с очками -->
+    <div id="scoreScreen" class="screen">
+        <h1>Рекорды</h1>
+        <ol id="highScoresList"></ol>
+        <button id="backToMenuBtn" class="menu-button">Назад</button>
+    </div>
+
+    <!-- Игровой экран -->
+    <div id="gameScreen" class="screen">
+        <div id="gameArea">
+            <div id="canvasContainer">
+                <canvas id="tetrisCanvas" width="300" height="600"></canvas>
+            </div>
+            <div id="sidePanel">
+                <div class="info-box">
+                    <h2>ОЧКИ</h2>
+                    <div id="score">0</div>
+                </div>
+                <div class="info-box">
+                    <h2>ЛИНИИ</h2>
+                    <div id="lines">0</div>
+                </div>
+                 <div class="info-box">
+                    <h2>УРОВЕНЬ</h2>
+                    <div id="level">1</div>
+                </div>
+                <div class="info-box">
+                    <h2>ДАЛЬШЕ</h2>
+                    <canvas id="nextCanvas" width="120" height="120"></canvas>
+                </div>
+            </div>
+        </div>
+        <!-- В этой "стабильной" версии нет in-game кнопок, но если бы они были,
+             они были бы скрыты для мобильных устройств, как было в одной из прошлых итераций.
+             Оставляем закомментированным, чтобы не нарушать текущую стабильную версию.
+        <div id="gameControlsBox"> 
+            <div class="action-buttons">
+                <button id="backToMenuInGameBtn" class="action-button" title="Выйти в главное меню">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-arrow-left"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                </button>
+                <button id="resetGameBtn" class="action-button" title="Начать игру заново">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-refresh-ccw"><polyline points="1 4 1 10 7 10"></polyline><polyline points="23 20 23 14 17 14"></polyline><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"></path></svg>
+                </button>
+            </div>
+        </div>
+        -->
+    </div>
+</div>
+
+<script>
+// --- Управление экранами ---
+const mainMenu = document.getElementById('mainMenu');
+const scoreScreen = document.getElementById('scoreScreen');
+const gameScreen = document.getElementById('gameScreen');
+const playBtn = document.getElementById('playBtn');
+const scoresBtn = document.getElementById('scoresBtn');
+const backToMenuBtn = document.getElementById('backToMenuBtn');
+
+// Мобильное управление
+const enableMobileControlsBtn = document.getElementById('enableMobileControlsBtn');
+const permissionMessage = document.getElementById('permissionMessage');
+let mobileControlsActive = false; // Флаг активности мобильного управления
+
+function showScreen(screen) {
+    mainMenu.classList.remove('active');
+    scoreScreen.classList.remove('active');
+    gameScreen.classList.remove('active');
+    screen.classList.add('active');
+    
+    // При переключении на главное меню, проверяем необходимость кнопки разрешений
+    if (screen === mainMenu) {
+        checkMotionPermissionAPI();
+    }
+}
+
+// Проверка на мобильное устройство и наличие API для гироскопа/акселерометра
+function isMobileDevice() {
+    // Проверяем по userAgent, touch events и window.orientation
+    return /Mobi|Android/i.test(navigator.userAgent) || ('ontouchstart' in window) || (typeof window.orientation !== "undefined");
+}
+
+// Проверка наличия DeviceOrientationEvent.requestPermission (для iOS 13+)
+function checkMotionPermissionAPI() {
+    if (isMobileDevice()) {
+        if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+            enableMobileControlsBtn.style.display = 'block';
+            permissionMessage.style.display = 'block';
+            permissionMessage.innerText = "Нажмите кнопку, чтобы включить управление движением.";
+            enableMobileControlsBtn.removeEventListener('click', requestMotionPermission); // Удаляем старый, чтобы не было дубликатов
+            enableMobileControlsBtn.addEventListener('click', requestMotionPermission);
+        } else {
+            // На Android или старых iOS разрешение не требуется, активируем сразу
+            mobileControlsActive = true; 
+            setupMobileControls();
+            // document.body.classList.add('mobile-active'); // Не используется в этом CSS, но можно добавить для стилей
+            enableMobileControlsBtn.style.display = 'none';
+            permissionMessage.style.display = 'none';
+        }
+    } else {
+        // Если это не мобильное устройство, скрываем кнопку
+        enableMobileControlsBtn.style.display = 'none';
+        permissionMessage.style.display = 'none';
+        mobileControlsActive = false;
+    }
+}
+
+async function requestMotionPermission() {
+    try {
+        const permissionState = await DeviceOrientationEvent.requestPermission();
+        if (permissionState === 'granted') {
+            permissionMessage.innerText = "Разрешение получено! Наслаждайтесь игрой.";
+            enableMobileControlsBtn.style.display = 'none';
+            mobileControlsActive = true;
+            setupMobileControls();
+            // document.body.classList.add('mobile-active');
+        } else {
+            permissionMessage.innerText = "Разрешение отклонено. Мобильное управление не будет работать.";
+            mobileControlsActive = false;
+            enableMobileControlsBtn.style.display = 'none';
+        }
+    } catch (error) {
+        permissionMessage.innerText = "Не удалось запросить разрешение: " + error.message;
+        mobileControlsActive = false;
+        enableMobileControlsBtn.style.display = 'none';
+        console.error("DeviceMotion/Orientation permission request failed:", error);
+    }
+}
+
+// Устанавливаем обработчики мобильных событий
+function setupMobileControls() {
+    window.addEventListener('deviceorientation', handleDeviceOrientation);
+    window.addEventListener('devicemotion', handleDeviceMotion);
+    // В этой "стабильной" версии нет gameControlsBox, поэтому не нужно скрывать.
+    // Если бы он был, то выглядело бы так:
+    // const gameControlsBox = document.getElementById('gameControlsBox');
+    // if (gameControlsBox) gameControlsBox.style.display = 'none';
+}
+
+playBtn.addEventListener('click', () => {
+    if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+    showScreen(gameScreen);
+    startGame();
+});
+scoresBtn.addEventListener('click', () => {
+    displayHighScores();
+    showScreen(scoreScreen);
+});
+backToMenuBtn.addEventListener('click', () => showScreen(mainMenu));
+
+// --- Настройка аудио ---
+let audioCtx;
+const BASE_VOLUME = 0.15;
+let activeSounds = [];
+
+function playSound(type) {
+    if (!audioCtx) {
+        try {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        } catch (e) { console.error("Web Audio API is not supported."); return; }
+    }
+    
+    if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+
+    const oscillator = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    
+    oscillator.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    gainNode.gain.setValueAtTime(BASE_VOLUME, audioCtx.currentTime);
+
+    let duration = 0.3;
+    if (type === 'clear') { 
+        oscillator.type = 'sine';
+        oscillator.frequency.setValueAtTime(523.25, audioCtx.currentTime); 
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.5);
+        oscillator.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1); 
+        oscillator.frequency.setValueAtTime(783.99, audioCtx.currentTime + 0.2); 
+        duration = 0.3;
+    } else if (type === 'lock') { 
+        oscillator.type = 'triangle';
+        oscillator.frequency.setValueAtTime(100, audioCtx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.1);
+        duration = 0.1;
+    } else if (type === 'gameover') {
+         oscillator.type = 'sawtooth';
+        oscillator.frequency.setValueAtTime(200, audioCtx.currentTime);
+        oscillator.frequency.exponentialRampToValueAtTime(50, audioCtx.currentTime + 1);
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 1);
+        duration = 1.0;
+    }
+
+    oscillator.start(audioCtx.currentTime);
+    oscillator.stop(audioCtx.currentTime + duration);
+
+    activeSounds.push({ oscillator, gainNode });
+
+    oscillator.onended = () => {
+        gainNode.disconnect();
+        oscillator.disconnect();
+        activeSounds = activeSounds.filter(s => s.oscillator !== oscillator);
+    };
+}
+
+// --- Настройки холста и игры ---
+const canvas = document.getElementById('tetrisCanvas');
+const ctx = canvas.getContext('2d');
+const nextCanvas = document.getElementById('nextCanvas');
+const nextCtx = nextCanvas.getContext('2d');
+
+const COLS = 10;
+const ROWS = 20;
+const BLOCK_SIZE = 30; // Это внутренний размер блока для рисования на канвасе, не CSS
+
+let board = [];
+let score = 0;
+let lines = 0;
+let level = 1;
+
+let dropCounter = 0;
+let dropInterval = 1000;
+let levelBaseDropInterval = 1000;
+const INITIAL_GAME_DROP_INTERVAL = 1000;
+
+let lastTime = 0;
+let animationFrameId;
+
+let isPaused = false;
+let isAnimatingGameLogic = false;
+let gameRunning = false;
+
+let currentPiece;
+let nextPiece;
+let nextLevelScore = 1000;
+let scorePopups = [];
+
+let coffeeWobble = 0;
+
+// --- Переменные для мобильного управления ---
+let lastMoveTime = 0;
+const MOVE_DEBOUNCE_MS = 150; // Задержка между горизонтальными перемещениями
+let lastShakeTime = 0;
+const SHAKE_DEBOUNCE_MS = 300; // Задержка между поворотами от встряхивания
+const SHAKE_THRESHOLD = 15; // Порог для определения "встряхивания" (сумма abs(accel) > threshold)
+const MOVE_THRESHOLD = 5; // Порог наклона для горизонтального перемещения (градусы)
+const SPEED_UP_THRESHOLD = 15; // Порог наклона для ускорения падения (градусы)
+let downKeyPressed = false; // Сохраняем, т.к. используется в updateDropInterval
+
+
+// --- Фигуры и пастельные цвета ---
+const COLORS = ['#A1E2E6', '#E6A1A1', '#E6CFA1', '#A1E6C1', '#A1A8E6', '#CFA1E6', '#E6A1C9'];
+const SHAPES = [
+    [[1, 1, 1, 1]], // I
+    [[1, 1], [1, 1]],   // O
+    [[0, 1, 0], [1, 1, 1]], // T
+    [[0, 0, 1], [1, 1, 1]], // L
+    [[1, 0, 0], [1, 1, 1]], // J
+    [[0, 1, 1], [1, 1, 0]], // S
+    [[1, 1, 0], [0, 1, 1]]  // Z
+];
+
+const LEVEL_COLORS = ['#333', '#4a3a59', '#3a5940', '#593a3a', '#3a4f59']; // Цвета фона для уровней
+
+// --- Функция отрисовки в стиле Doodle ---
+function drawDoodleBlock(context, x, y, color) {
+    const s = BLOCK_SIZE;
+    context.fillStyle = color;
+    context.strokeStyle = 'rgba(0,0,0,0.7)';
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(x + s*0.1, y + s*0.1);
+    context.lineTo(x + s*0.9, y + s*0.15);
+    context.lineTo(x + s*0.85, y + s*0.9);
+    context.lineTo(x + s*0.15, y + s*0.85);
+    context.closePath();
+    context.fill();
+    context.stroke();
+}
+
+// --- Функция отрисовки покачивающейся кружки кофе ---
+function drawCoffeeCup(context, cx, cy) {
+    const scale = 0.8; 
+    const mugTopWidth = 90 * scale; 
+    const mugBottomWidth = 70 * scale; 
+    const mugHeight = 80 * scale; 
+    const rimHeight = 8 * scale; 
+    const handleOuterRadius = 25 * scale;
+    const handleInnerRadius = 15 * scale;
+    const handleOffsetX = 10 * scale; 
+    const handleOffsetY = 10 * scale; 
+
+    const steamCount = 3;
+    const steamLineHeight = 35 * scale; 
+    const steamWaveAmplitude = 7 * scale; 
+    const steamSpacing = 15 * scale; 
+    const steamBaseOffset = 25 * scale; 
+
+    context.save(); 
+
+    coffeeWobble += 0.05; 
+    const angle = Math.sin(coffeeWobble) * 0.05; 
+    context.translate(cx, cy); 
+    context.rotate(angle);
+    context.translate(-cx, -cy); 
+
+    context.strokeStyle = 'rgba(0,0,0,0.7)';
+    context.lineWidth = 2;
+    context.fillStyle = '#C89F7D'; 
+
+    context.beginPath();
+    context.moveTo(cx - mugBottomWidth / 2, cy + mugHeight / 2); 
+    context.lineTo(cx + mugBottomWidth / 2, cy + mugHeight / 2); 
+    context.lineTo(cx + mugTopWidth / 2, cy - mugHeight / 2 + rimHeight / 2); 
+    context.lineTo(cx - mugTopWidth / 2, cy - mugHeight / 2 + rimHeight / 2); 
+    context.closePath();
+    context.fill();
+    context.stroke();
+
+    context.beginPath();
+    context.ellipse(cx, cy - mugHeight / 2 + rimHeight / 2, mugTopWidth / 2 + rimHeight / 2, rimHeight / 2, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
+    context.beginPath();
+    context.ellipse(cx, cy - mugHeight / 2 + rimHeight / 2, mugTopWidth / 2 - 2 * scale, rimHeight / 2 - 2 * scale, 0, 0, Math.PI * 2);
+    context.fillStyle = '#6F4E37'; 
+    context.fill();
+
+    context.beginPath();
+    context.arc(cx + mugTopWidth / 2 + handleOffsetX, cy - mugHeight / 4 + handleOffsetY, handleOuterRadius, -Math.PI * 0.7, Math.PI * 0.7);
+    context.arc(cx + mugTopWidth / 2 + handleOffsetX, cy - mugHeight / 4 + handleOffsetY, handleInnerRadius, Math.PI * 0.7, -Math.PI * 0.7, true);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    
+    context.strokeStyle = 'rgba(255,255,255,0.7)'; 
+    context.lineWidth = 3;
+    const steamStartX = cx - steamSpacing; 
+    const steamStartY = cy - mugHeight / 2 - rimHeight - steamBaseOffset; 
+
+    for (let i = 0; i < steamCount; i++) {
+        const lineStartX = steamStartX + i * steamSpacing;
+        context.beginPath();
+        context.moveTo(lineStartX, steamStartY);
+
+        for (let j = 0; j <= 10; j++) {
+            const segmentY = steamStartY - (j / 10) * steamLineHeight;
+            const segmentXOffset = Math.sin(coffeeWobble * 3 + j * 0.5 + i * 1.5) * steamWaveAmplitude * (1 - j / 10); 
+            context.lineTo(lineStartX + segmentXOffset, segmentY);
+        }
+        context.stroke();
+    }
+
+    context.restore(); 
+}
+
+// --- Игровые функции ---
+function createBoard() { return Array.from({ length: ROWS }, () => Array(COLS).fill(0)); }
+function getRandomPiece() {
+    const rand = Math.floor(Math.random() * SHAPES.length);
+    return {
+        shape: SHAPES[rand], color: COLORS[rand],
+        x: Math.floor(COLS / 2) - Math.floor(SHAPES[rand][0].length / 2), y: 0
+    };
+}
+function isValidMove(piece, offsetX, offsetY) {
+    for (let y = 0; y < piece.shape.length; y++) {
+        for (let x = 0; x < piece.shape[y].length; x++) {
+            if (piece.shape[y][x]) {
+                const newX = piece.x + x + offsetX;
+                const newY = piece.y + y + offsetY;
+                if (newX < 0 || newX >= COLS || newY >= ROWS || (newY >= 0 && board[newY] && board[newY][newX])) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+function rotate(piece) {
+    const newShape = piece.shape[0].map((_, i) => piece.shape.map(row => row[i]).reverse());
+    const originalX = piece.x; let offset = 1;
+    const tempPiece = { ...piece, shape: newShape };
+    while (!isValidMove(tempPiece, 0, 0)) {
+        tempPiece.x += offset;
+        offset = -(offset + (offset > 0 ? 1 : -1));
+        if (Math.abs(offset) > newShape[0].length) { tempPiece.x = originalX; return; }
+    }
+    piece.shape = newShape; piece.x = tempPiece.x;
+}
+function lockPiece() {
+    currentPiece.shape.forEach((row, y) => {
+        row.forEach((value, x) => {
+            if (value && (currentPiece.y + y >= 0)) { 
+                board[currentPiece.y + y][currentPiece.x + x] = currentPiece.color;
+            }
+        });
+    });
+    playSound('lock');
+}
+let linesToClear = [];
+function checkLines() {
+    linesToClear = [];
+    for (let y = ROWS - 1; y >= 0; y--) {
+        if (board[y].every(cell => cell !== 0)) {
+            linesToClear.push(y);
+        }
+    }
+    if (linesToClear.length > 0) {
+        playSound('clear');
+        const linesCleared = linesToClear.length;
+        lines += linesCleared;
+        const scorePoints = [0, 100, 200, 400, 800][linesCleared];
+        score += scorePoints;
+
+        scorePopups.push({ text: `+${scorePoints}`, x: canvas.width / 2, y: canvas.height / 2, life: 60, opacity: 1, size: 40 });
+        
+        if(score >= nextLevelScore) {
+            level++;
+            nextLevelScore += 1000;
+            updateDropInterval(); // Обновить скорость при переходе на новый уровень
+            document.body.style.backgroundColor = LEVEL_COLORS[(level - 1) % LEVEL_COLORS.length];
+            scorePopups.push({ text: `Уровень ${level}!`, x: canvas.width / 2, y: canvas.height / 2 + 60, life: 90, opacity: 1, size: 50 });
+        }
+        return true;
+    }
+    return false;
+}
+
+function removeLines() {
+    const linesClearedCount = linesToClear.length;
+    board = board.filter((row, index) => !linesToClear.includes(index));
+    for (let i = 0; i < linesClearedCount; i++) {
+        board.unshift(Array(COLS).fill(0));
+    }
+    linesToClear = [];
+}
+
+// --- Отрисовка ---
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    board.forEach((row, y) => {
+        row.forEach((color, x) => {
+            if (color) drawDoodleBlock(ctx, x * BLOCK_SIZE, y * BLOCK_SIZE, color);
+        });
+    });
+    
+    if (currentPiece) {
+        currentPiece.shape.forEach((row, y) => {
+            row.forEach((value, x) => {
+                if (value) drawDoodleBlock(ctx, (currentPiece.x + x) * BLOCK_SIZE, (currentPiece.y + y) * BLOCK_SIZE, currentPiece.color);
+            });
+        });
+    }
+
+    nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+    if(nextPiece) {
+        const xOffset = (nextCanvas.width - nextPiece.shape[0].length * BLOCK_SIZE) / 2;
+        const yOffset = (nextCanvas.height - nextPiece.shape.length * BLOCK_SIZE) / 2;
+         nextPiece.shape.forEach((row, y) => {
+            row.forEach((value, x) => {
+                if (value) drawDoodleBlock(nextCtx, x * BLOCK_SIZE + xOffset, y * BLOCK_SIZE + yOffset, nextPiece.color);
+            });
+        });
+    }
+    
+    scorePopups.forEach((popup, index) => {
+        ctx.font = `bold ${popup.size}px 'Caveat'`;
+        ctx.fillStyle = `rgba(0, 0, 0, ${popup.opacity})`;
+        ctx.textAlign = 'center';
+        ctx.fillText(popup.text, popup.x, popup.y);
+        popup.y -= 1;
+        popup.life--;
+        popup.opacity = popup.life / 60;
+        if (popup.life <= 0) scorePopups.splice(index, 1);
+    });
+
+    if (isPaused) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'; 
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.font = 'bold 80px "Caveat"';
+        ctx.fillStyle = 'white';
+        ctx.textAlign = 'center';
+        ctx.fillText('ПАУЗА', canvas.width / 2, canvas.height / 2 - 50);
+
+        drawCoffeeCup(ctx, canvas.width / 2, canvas.height / 2 + 120); 
+    }
+
+    document.getElementById('score').innerText = score;
+    document.getElementById('lines').innerText = lines;
+    document.getElementById('level').innerText = level;
+}
+
+// --- Анимация очистки линии ---
+function animateLineClear(callback) {
+    let flashes = 6;
+    isAnimatingGameLogic = true; 
+    let interval = setInterval(() => {
+        draw(); 
+        linesToClear.forEach(y => {
+            for (let x = 0; x < COLS; x++) {
+                const color = (flashes % 2 === 0) ? '#FFFF99' : board[y][x]; 
+                drawDoodleBlock(ctx, x*BLOCK_SIZE, y*BLOCK_SIZE, color);
+            }
+        });
+        flashes--;
+        if (flashes < 0) {
+            clearInterval(interval);
+            isAnimatingGameLogic = false; 
+            callback();
+        }
+    }, 60);
+}
+
+// --- Главный цикл игры ---
+function update(time = 0) {
+    if (!gameRunning) { 
+        animationFrameId = requestAnimationFrame(update);
+        return;
+    }
+
+    const actualDeltaTime = time - lastTime;
+    lastTime = time;
+
+    if (!isPaused && !isAnimatingGameLogic) { 
+        // Обработка гироскопического движения здесь
+        // Horizontal move from gyro (gamma) is handled by event listener for continuous updates
+        // Speed up from gyro (beta) is handled by event listener for continuous updates
+        
+        dropCounter += actualDeltaTime;
+
+        if (dropCounter > dropInterval) {
+            dropPiece();
+            dropCounter = 0;
+        }
+    }
+    draw(); 
+    animationFrameId = requestAnimationFrame(update);
+}
+
+// --- Выполнение одного шага падения блока ---
+function dropPiece() {
+    if (isValidMove(currentPiece, 0, 1)) {
+        currentPiece.y++;
+    } else { // Фигура заблокировалась
+        lockPiece();
+        const linesWereCleared = checkLines();
+        
+        if (linesWereCleared) {
+            animateLineClear(() => { 
+                removeLines();
+                resetPiece();
+            });
+        } else {
+            resetPiece();
+        }
+    }
+}
+
+// --- Спавн новой фигуры ---
+function resetPiece() {
+    currentPiece = nextPiece;
+    nextPiece = getRandomPiece();
+    dropCounter = 0;
+    if (!isValidMove(currentPiece, 0, 0)) {
+        gameOver();
+        return; 
+    }
+}
+
+// --- Функция для обновления скорости падения в зависимости от уровня ---
+function updateDropInterval() {
+    let speedIncreasePercentage = 0;
+    if (level === 2) {
+        speedIncreasePercentage = 10;
+    } else if (level > 2) {
+        speedIncreasePercentage = 10 + (level - 2) * 5;
+    }
+    speedIncreasePercentage = Math.min(speedIncreasePercentage, 90);
+
+    levelBaseDropInterval = INITIAL_GAME_DROP_INTERVAL * (1 - speedIncreasePercentage / 100);
+
+    // Применяем "мягкое падение", если кнопка "вниз" зажата или телефон наклонен
+    if (downKeyPressed) {
+        dropInterval = levelBaseDropInterval / 10;
+    } else {
+        dropInterval = levelBaseDropInterval;
+    }
+}
+
+// --- Конец игры ---
+function gameOver() {
+    playSound('gameover');
+    cancelAnimationFrame(animationFrameId);
+    gameRunning = false; 
+    isAnimatingGameLogic = false; 
+    isPaused = false;
+    
+    setTimeout(() => { 
+        alert(`Игра окончена! Ваши очки: ${score}`);
+        saveHighScore(score);
+        showScreen(mainMenu);
+    }, 500);
+}
+
+// --- Управление с клавиатуры (игнорируется, если мобильное управление активно) ---
+document.addEventListener('keydown', event => {
+    // Если мобильное управление активно, игнорируем большинство клавиш, кроме паузы и ESC/Backspace
+    if (mobileControlsActive && gameScreen.classList.contains('active') && event.key !== ' ' && event.key !== 'Escape' && event.key !== 'Backspace') {
+        event.preventDefault(); // Предотвращаем стандартное поведение только для игровых клавиш
+        return; // Игнорируем ввод, если мобильное управление активно
+    }
+
+    // Всегда предотвращаем скроллинг для управляющих клавиш
+    if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'Backspace'].includes(event.key)) {
+        event.preventDefault();
+    }
+
+    if (!gameScreen.classList.contains('active')) return; 
+
+    if (event.key === ' ') { // Пробел для паузы/продолжения
+        isPaused = !isPaused;
+        if (!isPaused) {
+            lastTime = performance.now();
+            updateDropInterval();
+        }
+        return; 
+    }
+    
+    // Горячие клавиши Escape и Backspace работают всегда
+    if (event.key === 'Escape') {
+        if (gameScreen.classList.contains('active')) { 
+            // Этой версии кода нет in-game кнопок, поэтому Escape выполняет роль выхода в меню
+            // и сброса, как было в одной из ранних итераций.
+            // Если бы были in-game кнопки, то здесь была бы логика для них.
+            if (confirm("Выйти в главное меню? Текущая игра будет потеряна.")) {
+                // Полный сброс состояния игры
+                board = createBoard();
+                score = 0;
+                lines = 0;
+                level = 1;
+                nextLevelScore = 1000;
+                scorePopups = [];
+                isPaused = false; 
+                isAnimatingGameLogic = false; 
+                downKeyPressed = false;
+                document.body.style.backgroundColor = LEVEL_COLORS[0];
+                currentPiece = null;
+                nextPiece = null;
+                if (animationFrameId) cancelAnimationFrame(animationFrameId);
+                gameRunning = false;
+                showScreen(mainMenu);
+            }
+        } else {
+            showScreen(mainMenu);
+        }
+        return;
+    }
+    if (event.key === 'Backspace') {
+         if (gameScreen.classList.contains('active')) { 
+            if (confirm("Начать игру заново? Текущая игра будет потеряна.")) {
+                startGame();
+            }
+        }
+        return;
+    }
+
+
+    if (isPaused || isAnimatingGameLogic) return;
+
+    if (!currentPiece) return; 
+
+    if (event.key === 'ArrowLeft') {
+        if (isValidMove(currentPiece, -1, 0)) currentPiece.x--;
+    } else if (event.key === 'ArrowRight') {
+        if (isValidMove(currentPiece, 1, 0)) currentPiece.x++;
+    } else if (event.key === 'ArrowUp') {
+        rotate(currentPiece);
+    }
+    
+    if (event.key === 'ArrowDown' && !downKeyPressed) {
+        downKeyPressed = true;
+        updateDropInterval();
+    }
+});
+
+document.addEventListener('keyup', event => {
+    if (mobileControlsActive && gameScreen.classList.contains('active') && event.key !== ' ' && event.key !== 'Escape' && event.key !== 'Backspace') {
+        event.preventDefault();
+        return;
+    }
+    if (!gameScreen.classList.contains('active')) return; 
+
+    if (event.key === 'ArrowDown') {
+        event.preventDefault(); 
+        downKeyPressed = false;
+        if (!isPaused && !isAnimatingGameLogic) {
+            updateDropInterval(); 
+        }
+    }
+});
+
+
+// --- Мобильное управление (гироскоп и акселерометр) ---
+let lastGamma = 0;
+let lastAcceleration = { x: 0, y: 0, z: 0 };
+let shakeDetectionTimeout;
+
+function handleDeviceOrientation(event) {
+    if (!mobileControlsActive || isPaused || isAnimatingGameLogic || !gameRunning || !currentPiece) return;
+
+    // event.gamma: -90 (влево) до 90 (вправо)
+    // event.beta: -180 (вниз) до 180 (вверх)
+    const gamma = event.gamma; 
+    const beta = event.beta;   
+
+    const currentTime = performance.now();
+
+    // Горизонтальное перемещение (gamma)
+    if (currentTime - lastMoveTime > MOVE_DEBOUNCE_MS) {
+        if (gamma > MOVE_THRESHOLD && lastGamma <= MOVE_THRESHOLD) { // Движение вправо
+            if (isValidMove(currentPiece, 1, 0)) currentPiece.x++;
+            lastMoveTime = currentTime;
+        } else if (gamma < -MOVE_THRESHOLD && lastGamma >= -MOVE_THRESHOLD) { // Движение влево
+            if (isValidMove(currentPiece, -1, 0)) currentPiece.x--;
+            lastMoveTime = currentTime;
+        }
+        lastGamma = gamma; // Обновляем последнее значение гаммы
+    }
+
+    // Ускорение падения (beta)
+    const newDownKeyPressed = beta > SPEED_UP_THRESHOLD;
+    if (newDownKeyPressed !== downKeyPressed) {
+        downKeyPressed = newDownKeyPressed;
+        updateDropInterval();
+    }
+}
+
+function handleDeviceMotion(event) {
+    if (!mobileControlsActive || isPaused || isAnimatingGameLogic || !gameRunning || !currentPiece) return;
+
+    const acceleration = event.accelerationIncludingGravity;
+    if (!acceleration || !acceleration.x || !acceleration.y || !acceleration.z) return;
+
+    const currentAcceleration = {
+        x: acceleration.x,
+        y: acceleration.y,
+        z: acceleration.z
+    };
+
+    const deltaX = Math.abs(currentAcceleration.x - lastAcceleration.x);
+    const deltaY = Math.abs(currentAcceleration.y - lastAcceleration.y);
+    const deltaZ = Math.abs(currentAcceleration.z - lastAcceleration.z);
+
+    const totalShake = deltaX + deltaY + deltaZ;
+
+    const currentTime = performance.now();
+
+    if (totalShake > SHAKE_THRESHOLD && (currentTime - lastShakeTime > SHAKE_DEBOUNCE_MS)) {
+        rotate(currentPiece);
+        lastShakeTime = currentTime;
+    }
+
+    lastAcceleration = currentAcceleration;
+}
+
+
+// --- Система рекордов ---
+function saveHighScore(score) {
+    if (score === 0) return;
+    const highScores = JSON.parse(localStorage.getItem('vibetetrisHighScores')) || []; 
+    highScores.push({ score: score, date: new Date().toLocaleDateString() });
+    highScores.sort((a, b) => b.score - a.score).splice(10);
+    localStorage.setItem('vibetetrisHighScores', JSON.stringify(highScores));
+}
+
+function displayHighScores() {
+    const highScores = JSON.parse(localStorage.getItem('vibetetrisHighScores')) || [];
+    const list = document.getElementById('highScoresList');
+    list.innerHTML = highScores.length ? highScores.map(s => `<li>${s.score} - ${s.date}</li>`).join('') : '<li>Пока нет рекордов!</li>';
+}
+
+// --- Запуск игры ---
+function startGame() {
+    board = createBoard();
+    score = 0;
+    lines = 0;
+    level = 1;
+    nextLevelScore = 1000;
+    scorePopups = [];
+    isPaused = false; 
+    isAnimatingGameLogic = false; 
+    downKeyPressed = false; // Сброс состояния soft drop
+    document.body.style.backgroundColor = LEVEL_COLORS[0];
+    
+    // Инициализация скорости для первого уровня
+    updateDropInterval(); 
+    
+    nextPiece = getRandomPiece();
+    resetPiece();
+    
+    if (!isValidMove(currentPiece, 0, 0)) {
+        gameOver();
+        return; 
+    }
+
+    gameRunning = true; 
+    
+    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+    lastTime = performance.now(); 
+    update();
+}
+
+// Инициализация проверки разрешений при загрузке страницы
+document.addEventListener('DOMContentLoaded', checkMotionPermissionAPI);
+
+</script>
+</body>
+</html>
